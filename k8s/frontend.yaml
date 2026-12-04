@@ -4,7 +4,7 @@ kind: ConfigMap
 metadata:
   name: frontend-config
 data:
-  APP_VERSION: "1.1.0"
+  APP_VERSION: "1.1.1"
   API_URL: "http://backend:3000"
 
 ---
@@ -14,7 +14,7 @@ kind: Deployment
 metadata:
   name: frontend
   annotations:
-    kubernetes.io/change-cause: "Déploiement version 1.1.0"
+    kubernetes.io/change-cause: "version 1.1.1"
 spec:
   replicas: 2
   strategy:
@@ -34,7 +34,7 @@ spec:
     spec:
       containers:
       - name: frontend
-        image: reservations-frontend:1.1.0
+        image: reservations-frontend:1.1.1
         ports:
         - containerPort: 80
         envFrom:
