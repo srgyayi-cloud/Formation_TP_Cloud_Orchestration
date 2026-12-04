@@ -10,12 +10,16 @@ const MIGRATIONS_DIR = new URL('../migrations/', import.meta.url);
 const MIGRATION_LOCK_ID = 4_815_162_342;
 
 export function createDatabase(connectionString: string): Database {
-  return new pg.Pool({
+  const pool = new pg.Pool({
     connectionString,
     max: 10,
     connectionTimeoutMillis: 3_000,
     query_timeout: 5_000,
   });
+  pool.on('error', (err) => {
+    console.error('Erreur de connexion à la base de données', err);
+  });
+  return pool;
 }
 
 // Applique, dans l'ordre, les fichiers SQL de migrations/ pas encore appliqués
