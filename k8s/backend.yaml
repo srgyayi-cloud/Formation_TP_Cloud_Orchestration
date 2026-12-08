@@ -13,7 +13,7 @@ kind: Deployment
 metadata:
   name: backend
   annotations:
-    kubernetes.io/change-cause: "version 1.1.1"
+    kubernetes.io/change-cause: "version 1.1.2"
 spec:
   replicas: 2
   strategy:
@@ -33,7 +33,7 @@ spec:
     spec:
       containers:
       - name: backend
-        image: reservations-backend:1.1.1
+        image: reservations-backend:1.1.2
         ports:
         - containerPort: 3000
         envFrom:
