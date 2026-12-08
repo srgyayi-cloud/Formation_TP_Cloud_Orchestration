@@ -1,0 +1,59 @@
+I
+Le nœud est un conteneur Docker (reservations-control-plane, image kindest/node) qui 
+joue le rôle d’une machine Kubernetes.
+
+Le plan de contrôle comprend kube-apiserver, etcd, kube-scheduler et kube-controller-manager. 
+Les volumes persistants seront fournis par local-path-provisioner.
+
+Le namespace isole et regroupe les ressources de l’application. 
+Cela évite les conflits de noms et permet de tout supprimer d’un coup.
+
+II
+Si le Deployment référence reservations-backend:1.0.0 sans que l’image ait été chargée : 
+le nœud ne la trouve pas localement et essaie de la télécharger depuis un registre (Docker Hub). 
+Comme elle n’y existe pas, le Pod reste bloqué en ErrImagePull, puis ImagePullBackOff.
+
+Avec le tag latest, Kubernetes télécharge toujours l’image depuis un registre, car c’est son 
+comportement par défaut (imagePullPolicy: Always). Il n’utilise donc pas l’image que j’ai chargée 
+sur le nœud. Comme reservations-backend:latest n’existe pas sur Docker Hub, le téléchargement échoue 
+et le Pod passe en ImagePullBackOff.
+
+Quand l'image porte un tag précis comme 1.0.0, Kubernetes regarde d'abord si elle est déjà sur le nœud. 
+Si oui, il l'utilise sans rien télécharger. Il ne va la chercher dans un registre que si elle n'y est pas.
+
+V 
+Dans le cluster, les Pods se trouvent grâce au nom de leur Service. Le frontend est déjà configuré pour 
+contacter l'API à l'adresse http://backend:3000. Le Service de l'API doit donc s'appeler backend, sinon 
+nginx ne la trouve pas et l'interface ne peut plus lui envoyer de requêtes.
+
+VI 
+- En supprimant le pod de l'API, Kubernetes remarque qu'il manque un Pod et en recrée un automatiquement. 
+L'interface est indisponible quelques secondes : la page s'affiche toujours, mais les données ne se chargent 
+plus le temps que la nouvelle API démarre.
+
+- En supprimant le pod de la base (db-0), le Pod revient avec le même nom et se rebranche sur le même volume. 
+Les réservations sont toujours là, car les données sont sur le volume, pas dans le Pod.
+
+- En arrêtant la base : 
+  - /health/live répond OK : l'API tourne toujours, et cette sonde ne vérifie pas la base.
+  - /health/ready répond en échec : l'API n'est plus prête, parce qu'elle ne peut plus joindre la base.
+
+VII 
+1 - Pour garder le secret dans le dépôt sans montrer le mot de passe, on le chiffre avant de l'envoyer 
+sur GitHub. Seuls le cluster ou les personnes qui ont la clé peuvent le lire. Les outils pour ça s'appellent 
+Sealed Secrets et SOPS. Un Secret Kubernetes normal n'est pas protégé : il est seulement écrit dans un 
+autre format, que tout le monde peut relire. On ne peut donc pas le publier tel quel.
+
+2 - La base garde des données : si son Pod est recréé, il doit retrouver le même nom et le même disque, 
+donc ses données. C'est le rôle du StatefulSet. L'API ne garde rien, ses Pods sont tous pareils et on peut
+ les remplacer sans problème. Le Deployment suffit.
+
+3 - Ce que Kubernetes apporte en plus : 
+ - il relance tout seul ce qui plante, 
+ - on peut facilement lancer plusieurs copies d'un service,
+ - les services se trouvent par leur nom, 
+ - les données sont stockées sur des disques à part, qui survivent aux Pods.
+
+Ce qui manque encore pour la production :
+ - des contrôles de santé, pour que Kubernetes sache si l'API va bien,
+ - plusieurs machines, pour résister à une panne.
