@@ -9,7 +9,7 @@ permissions:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
   verify:
@@ -57,27 +57,39 @@ jobs:
       - name: Build
         run: npm run build
 
-  images:
+  publish:
     name: Construire et tester les images
     needs: verify
     runs-on: ubuntu-latest
-    env:
-      APP_VERSION: 1.0.0
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - uses: actions/checkout@v5
 
+      - name: Calculer les noms des images
+        run: |
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          TAG="sha-${GITHUB_SHA::7}"
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "BACKEND_IMAGE=ghcr.io/$OWNER/reservations-backend:$TAG" >> "$GITHUB_ENV"
+          echo "FRONTEND_IMAGE=ghcr.io/$OWNER/reservations-frontend:$TAG" >> "$GITHUB_ENV"
+
       - name: Construire l'image de l'API
         run: >
-          docker build -t reservations-backend:${{ env.APP_VERSION }}
-          --build-arg APP_VERSION=${{ env.APP_VERSION }}
-          --build-arg GIT_COMMIT=${{ github.sha }}
+          docker build -t "$BACKEND_IMAGE"
+          --build-arg APP_VERSION="$TAG"
+          --build-arg GIT_COMMIT="$GITHUB_SHA"
+          --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           backend
 
       - name: Construire l'image de l'interface
         run: >
-          docker build -t reservations-frontend:${{ env.APP_VERSION }}
-          --build-arg APP_VERSION=${{ env.APP_VERSION }}
+          docker build -t "$FRONTEND_IMAGE"
+          --build-arg APP_VERSION="$TAG"
+          --build-arg GIT_COMMIT="$GITHUB_SHA"
+          --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
           frontend
 
       - name: Démarrer la base
@@ -96,7 +108,7 @@ jobs:
         run: |
           docker run -d --name api --network reservations -p 3000:3000 \
             -e DATABASE_URL=postgres://reservations:reservations@db:5432/reservations \
-            reservations-backend:${{ env.APP_VERSION }}
+            "$BACKEND_IMAGE"
 
       - name: Attendre que l'API soit healthy
         run: |
@@ -116,3 +128,29 @@ jobs:
       - name: Afficher les journaux de l'API
         if: failure()
         run: docker logs api
+
+      - name: Analyser l'image de l'API
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: ${{ env.BACKEND_IMAGE }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Analyser l'image de l'interface
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
+        with:
+          image-ref: ${{ env.FRONTEND_IMAGE }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Se connecter à GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+
+      - name: Publier les images
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          docker push "$BACKEND_IMAGE"
+          docker push "$FRONTEND_IMAGE"

@@ -9,7 +9,7 @@ COPY . .
 RUN npm run build
 
 # --- Étape 2 : service des fichiers par nginx ---
-FROM nginx:1.28-alpine
+FROM nginx:1.30.7-alpine
 ARG APP_VERSION=0.0.0-local
 ENV APP_VERSION=${APP_VERSION} \
     API_URL=http://backend:3000
