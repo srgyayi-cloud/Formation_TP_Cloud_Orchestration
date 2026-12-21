@@ -1,4 +1,4 @@
-apiVersion: v1          
+apiVersion: v1
 kind: Service
 metadata:
   name: db
@@ -8,13 +8,13 @@ spec:
   ports:
   - port: 5432
     targetPort: 5432
----                    
+---
 apiVersion: apps/v1
 kind: StatefulSet
 metadata:
-  name: db                              
+  name: db
 spec:
-  serviceName: db                       
+  serviceName: db
   replicas: 1
   selector:
     matchLabels:
@@ -26,25 +26,31 @@ spec:
     spec:
       containers:
       - name: postgres
-        image: postgres:17-alpine       
+        image: postgres:17-alpine
         ports:
         - containerPort: 5432
         env:
         - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
-              name: db-credentials      
-              key: POSTGRES_USER        
+              name: db-credentials
+              key: POSTGRES_USER
         - name: POSTGRES_PASSWORD
           valueFrom:
             secretKeyRef:
-              name: db-credentials      
-              key: POSTGRES_PASSWORD    
+              name: db-credentials
+              key: POSTGRES_PASSWORD
         - name: POSTGRES_DB
-          valueFrom:                    
+          valueFrom:
             secretKeyRef:
               name: db-credentials
               key: POSTGRES_DB
+        resources:
+          requests:
+            cpu: 100m
+            memory: 256Mi
+          limits:
+            memory: 512Mi
         volumeMounts:
         - name: postgres-data
           mountPath: /var/lib/postgresql/data

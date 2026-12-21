@@ -1,20 +1,8 @@
-# ConfigMap : configuration de l'interface
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: frontend-config
-data:
-  APP_VERSION: "1.1.1"
-  API_URL: "http://backend:3000"
-
----
 # Deployment : l'interface (nginx sert la page et relaie /api vers l'API)
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: frontend
-  annotations:
-    kubernetes.io/change-cause: "version 1.1.1"
 spec:
   replicas: 2
   strategy:
@@ -40,28 +28,30 @@ spec:
         envFrom:
         - configMapRef:
             name: frontend-config
-
-      livenessProbe:
-        httpGet:
-          path: /healthz
-          port: 80
-        periodSeconds: 10
-        timeoutSeconds: 2
-        failureThreshold: 3
-
-      readinessProbe:
-        httpGet:
-          path: /healthz
-          port: 80
-        periodSeconds: 5
-        timeoutSeconds: 2
-        failureThreshold: 3
-
-      lifecycle:
-        preStop:
-          exec:
-            command: ["/bin/sh", "-c", "sleep 5"]
-
+        resources:
+          requests:
+            cpu: 10m
+            memory: 32Mi
+          limits:
+            memory: 64Mi
+        livenessProbe:
+          httpGet:
+            path: /healthz
+            port: 80
+          periodSeconds: 10
+          timeoutSeconds: 2
+          failureThreshold: 3
+        readinessProbe:
+          httpGet:
+            path: /healthz
+            port: 80
+          periodSeconds: 5
+          timeoutSeconds: 2
+          failureThreshold: 3
+        lifecycle:
+          preStop:
+            exec:
+              command: ["/bin/sh", "-c", "sleep 5"]
 ---
 # Service : adresse fixe "frontend:80"
 apiVersion: v1

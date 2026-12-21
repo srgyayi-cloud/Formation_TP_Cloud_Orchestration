@@ -1,19 +1,8 @@
-# ConfigMap : configuration non sensible de l'API
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: backend-config 
-data:
-  PORT: "3000"
-  MIGRATE_ON_START: "true"
----
 # Deployment : l'API (sans état, pods interchangeables)
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: backend
-  annotations:
-    kubernetes.io/change-cause: "version 1.1.2"
 spec:
   replicas: 2
   strategy:
@@ -57,13 +46,18 @@ spec:
               key: POSTGRES_DB
         - name: DATABASE_URL
           value: postgres://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@db:5432/$(POSTGRES_DB)
+        resources:
+          requests:
+            cpu: 50m
+            memory: 128Mi
+          limits:
+            memory: 256Mi
         startupProbe:
           httpGet:
             path: /health/live
             port: 3000
           periodSeconds: 5
           failureThreshold: 12
-
         livenessProbe:
           httpGet:
             path: /health/live
@@ -71,7 +65,6 @@ spec:
           periodSeconds: 10
           timeoutSeconds: 2
           failureThreshold: 3
-
         readinessProbe:
           httpGet:
             path: /health/ready
@@ -79,13 +72,11 @@ spec:
           periodSeconds: 5
           timeoutSeconds: 2
           failureThreshold: 3
-
         lifecycle:
           preStop:
             exec:
               command: ["/bin/sh", "-c", "sleep 5"]
 ---
-
 # Service : adresse fixe "backend:3000"
 apiVersion: v1
 kind: Service
